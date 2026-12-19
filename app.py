@@ -4,6 +4,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 from core.aws_client import (
     bootstrap_aws_resources,
@@ -161,18 +162,141 @@ with st.sidebar:
         "- **Amazon Bedrock** (Root Cause)\n"
         "- **Amazon DynamoDB** (Audit Log)"
     )
+    components.html(
+        """
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <style>
+      body { margin: 0; overflow: hidden; background: #050811; font-family: 'Segoe UI', sans-serif; }
+      #canvas-container {
+        position: relative;
+        width: 100%;
+        height: 250px;
+        border-radius: 16px;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        box-shadow: 0 0 35px rgba(56, 189, 248, 0.18), inset 0 0 40px rgba(99, 102, 241, 0.15);
+        overflow: hidden;
+        background: radial-gradient(circle at center, #0F172A 0%, #050811 100%);
+      }
+      .overlay {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        z-index: 10;
+        pointer-events: none;
+        width: 90%;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 14px;
+        border-radius: 999px;
+        background: rgba(56, 189, 248, 0.15);
+        border: 1px solid rgba(56, 189, 248, 0.5);
+        color: #38BDF8;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        margin-bottom: 10px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 34px;
+        font-weight: 900;
+        background: linear-gradient(90deg, #F8FAFC, #38BDF8, #818CF8);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        text-shadow: 0 4px 24px rgba(56, 189, 248, 0.3);
+      }
+      p {
+        margin: 8px auto 0 auto;
+        max-width: 680px;
+        color: #CBD5E1;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+    </style>
+    <script src="https://cloudflare.com"></script>
+    </head>
+    <body>
+      <div id="canvas-container">
+        <div class="overlay">
+          <div class="badge">❄️ AWS WINTER HACKS • AUTONOMOUS 3D ML SHIELD</div>
+          <h1>DriftGuard AI — 3D Reliability Console</h1>
+          <p>
+            Interactive 3D telemetry, statistical drift detection, Amazon Bedrock diagnosis & 1-click self-healing for winter logistics pipelines.
+          </p>
+        </div>
+      </div>
+      <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
+        camera.position.z = 6;
 
-st.markdown(
-    """
-    <div class="hero-banner">
-        <h1 style="margin:0; font-size:1.9rem;">❄️ DriftGuard AI — Winter ML Reliability Console</h1>
-        <p style="margin:6px 0 0 0; color:#94A3B8;">
-            Real-time statistical drift detection, GenAI root-cause diagnosis, and 1-click autonomous self-healing for winter logistics & ML pipelines.
-        </p>
-    </div>
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        // 3D Holographic Core Icosahedron
+        const geo = new THREE.IcosahedronGeometry(2.1, 1);
+        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.35 });
+        const core = new THREE.Mesh(geo, mat);
+        scene.add(core);
+
+        // Outer 3D Ring
+        const ringGeo = new THREE.TorusGeometry(3.1, 0.03, 16, 100);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.5 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = 1.1;
+        scene.add(ring);
+
+        // 3D Winter Data Particles
+        const pGeo = new THREE.BufferGeometry();
+        const pCount = 260;
+        const pos = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount * 3; i++) {
+          pos[i] = (Math.random() - 0.5) * 14;
+        }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const pMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.06, transparent: true, opacity: 0.85 });
+        const particles = new THREE.Points(pGeo, pMat);
+        scene.add(particles);
+
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', (e) => {
+          mouseX = (e.clientX / window.innerWidth - 0.5) * 1.5;
+          mouseY = (e.clientY / window.innerHeight - 0.5) * 1.5;
+        });
+
+        function animate() {
+          requestAnimationFrame(animate);
+          core.rotation.y += 0.006;
+          core.rotation.x += 0.003;
+          ring.rotation.z -= 0.008;
+          particles.rotation.y += 0.0015;
+          camera.position.x += (mouseX - camera.position.x) * 0.05;
+          camera.position.y += (-mouseY - camera.position.y) * 0.05;
+          camera.lookAt(scene.position);
+          renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+          camera.aspect = container.clientWidth / container.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+      </script>
+    </body>
+    </html>
     """,
-    unsafe_allow_html=True,
-)
+        height=260,
+    )
+
 
 if baseline_df is not None and prod_df is not None:
     if st.button("🚀 Run S3 Ingestion, Drift Scan & AI Diagnosis", type="primary", use_container_width=True):
