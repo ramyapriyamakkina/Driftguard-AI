@@ -4,7 +4,6 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-import streamlit.components.v1 as components
 
 from core.aws_client import (
     bootstrap_aws_resources,
@@ -18,7 +17,7 @@ from core.drift_engine import analyze_drift
 from core.self_healer import heal_dataset
 
 st.set_page_config(
-    page_title="DriftGuard AI | Winter ML Reliability & Self-Healing",
+    page_title="DriftGuard AI | 3D Winter ML Reliability & Self-Healing",
     page_icon="❄️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -30,43 +29,136 @@ st.markdown(
     #MainMenu {visibility: hidden;}
     footer {visibility: hidden;}
     .stApp {
-        background-color: #070B14;
-        color: #F1F5F9;
+        background-color: #040711;
+        background-image:
+            radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.14) 0%, transparent 42%),
+            radial-gradient(circle at 82% 28%, rgba(99, 102, 241, 0.14) 0%, transparent 45%),
+            radial-gradient(circle at 50% 88%, rgba(14, 165, 233, 0.10) 0%, transparent 50%),
+            linear-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(56, 189, 248, 0.035) 1px, transparent 1px);
+        background-size: 100% 100%, 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+        background-attachment: fixed;
+        color: #F8FAFC;
     }
-    .hero-banner {
-        background: linear-gradient(90deg, #0F172A 0%, #1E293B 50%, #0F172A 100%);
-        border: 1px solid #334155;
-        border-radius: 14px;
-        padding: 20px 24px;
-        margin-bottom: 18px;
+    @keyframes spin3d {
+        0% { transform: rotateX(-22deg) rotateY(0deg); }
+        100% { transform: rotateX(-22deg) rotateY(360deg); }
     }
+    @keyframes pulseGlow {
+        0%, 100% { box-shadow: 0 0 25px rgba(56, 189, 248, 0.25); }
+        50% { box-shadow: 0 0 45px rgba(56, 189, 248, 0.55); }
+    }
+    @keyframes float3d {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+    }
+    .portal-3d {
+        background: radial-gradient(circle at 20% 50%, #172554 0%, #0F172A 55%, #070B14 100%);
+        border: 1px solid #38BDF8;
+        border-radius: 16px;
+        padding: 24px 28px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        animation: pulseGlow 4s infinite ease-in-out;
+    }
+    .scene-3d {
+        width: 90px;
+        height: 90px;
+        perspective: 500px;
+        flex-shrink: 0;
+        margin-right: 16px;
+    }
+    .cube-3d {
+        width: 100%;
+        height: 100%;
+        position: relative;
+        transform-style: preserve-3d;
+        animation: spin3d 9s infinite linear;
+    }
+    .face {
+        position: absolute;
+        width: 90px;
+        height: 90px;
+        border: 2px solid #38BDF8;
+        background: rgba(56, 189, 248, 0.14);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 13px;
+        color: #E0F2FE;
+        box-shadow: inset 0 0 18px rgba(56, 189, 248, 0.35);
+    }
+    .front  { transform: rotateY(0deg) translateZ(45px); }
+    .back   { transform: rotateY(180deg) translateZ(45px); }
+    .right  { transform: rotateY(90deg) translateZ(45px); }
+    .left   { transform: rotateY(-90deg) translateZ(45px); }
+    .top    { transform: rotateX(90deg) translateZ(45px); }
+    .bottom { transform: rotateX(-90deg) translateZ(45px); }
+
     .metric-card {
         background: linear-gradient(145deg, #111827 0%, #1E293B 100%);
         border: 1px solid #334155;
-        border-radius: 12px;
+        border-bottom: 4px solid #38BDF8;
+        border-radius: 14px;
         padding: 18px;
         text-align: center;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .metric-card:hover {
+        transform: perspective(800px) rotateX(6deg) translateY(-5px);
+        box-shadow: 0 16px 32px rgba(56, 189, 248, 0.28);
+        border-color: #38BDF8;
     }
     .metric-title {
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         color: #94A3B8;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.09em;
     }
     .metric-value {
         font-size: 2.1rem;
         font-weight: 800;
         margin-top: 6px;
     }
+    .pipeline-3d-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: linear-gradient(90deg, #0F172A, #1E293B, #0F172A);
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 12px 18px;
+        margin: 10px 0 18px 0;
+        box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+    }
+    .pipe-node {
+        flex: 1;
+        text-align: center;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #E0F2FE;
+        animation: float3d 3s infinite ease-in-out;
+    }
     .ai-box {
         background: linear-gradient(145deg, #0F172A 0%, #172033 100%);
         border: 1px solid #1E3A5F;
         border-left: 4px solid #38BDF8;
-        border-radius: 10px;
+        border-bottom: 3px solid #1E3A5F;
+        border-radius: 12px;
         padding: 18px 20px;
         line-height: 1.65;
         font-size: 0.95rem;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
     }
     .ai-box code {
         background-color: #1E293B;
@@ -74,6 +166,15 @@ st.markdown(
         padding: 2px 6px;
         border-radius: 4px;
         font-weight: 600;
+    }
+    .heal-3d-card {
+        background: linear-gradient(135deg, #064E3B 0%, #0F172A 100%);
+        border: 1px solid #22C55E;
+        border-bottom: 4px solid #22C55E;
+        border-radius: 12px;
+        padding: 16px 20px;
+        margin-top: 12px;
+        box-shadow: 0 10px 25px rgba(34, 197, 94, 0.25);
     }
     </style>
     """,
@@ -97,40 +198,162 @@ aws_info = bootstrap_aws_resources()
 with st.sidebar:
     st.markdown(
         """
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:4px;">
-            <svg width="42" height="42" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
+        <style>
+        [data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #090E1C 0%, #050811 100%);
+            border-right: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 6px 0 28px rgba(0, 0, 0, 0.65);
+        }
+        @keyframes shieldFloat3d {
+            0%, 100% { transform: perspective(500px) rotateY(-10deg) translateY(0px); }
+            50% { transform: perspective(500px) rotateY(10deg) translateY(-4px); }
+        }
+        .sidebar-logo-3d {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: linear-gradient(145deg, #0F172A 0%, #1E293B 100%);
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            border-bottom: 3px solid #38BDF8;
+            box-shadow: 0 10px 22px rgba(56, 189, 248, 0.18);
+            margin-bottom: 12px;
+        }
+        .shield-svg-3d {
+            animation: shieldFloat3d 4s infinite ease-in-out;
+        }
+        .aws-pod-3d {
+            background: linear-gradient(135deg, #064E3B 0%, #0F172A 100%);
+            border: 1px solid #22C55E;
+            border-bottom: 3px solid #22C55E;
+            border-radius: 12px;
+            padding: 12px 14px;
+            box-shadow: 0 8px 20px rgba(34, 197, 94, 0.22);
+            margin-bottom: 14px;
+        }
+        .arch-card-3d {
+            background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+            border: 1px solid #334155;
+            border-left: 3px solid #38BDF8;
+            border-bottom: 3px solid #1E3A5F;
+            border-radius: 10px;
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            font-size: 0.84rem;
+            color: #E2E8F0;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .arch-card-3d:hover {
+            transform: perspective(600px) rotateX(6deg) translateX(4px);
+            border-color: #38BDF8;
+        }
+                [data-testid="stHeader"] {
+            background: rgba(5, 8, 17, 0.75) !important;
+            backdrop-filter: blur(10px);
+        }
+        [data-testid="collapsedControl"],
+        [data-testid="stSidebarCollapseButton"] button {
+            background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%) !important;
+            border: 1px solid #38BDF8 !important;
+            border-radius: 10px !important;
+            color: #38BDF8 !important;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.45) !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+        }
+        [data-testid="collapsedControl"] svg,
+        [data-testid="stSidebarCollapseButton"] svg {
+            fill: #38BDF8 !important;
+            color: #38BDF8 !important;
+            width: 20px !important;
+            height: 20px !important;
+        }
+        [data-testid="stSidebar"] > div:first-child {
+            background: radial-gradient(circle at 15% 10%, #172554 0%, #090E1C 45%, #050811 100%) !important;
+        }
+                /* Force sidebar collapse/expand button to stay permanently visible without hover */
+        [data-testid="stSidebarHeader"],
+        [data-testid="stSidebarCollapseButton"],
+        [data-testid="collapsedControl"] {
+            opacity: 1 !important;
+            visibility: visible !important;
+            display: flex !important;
+        }
+        [data-testid="stSidebarCollapseButton"] button,
+        [data-testid="collapsedControl"] button {
+            opacity: 1 !important;
+            visibility: visible !important;
+            transform: scale(1) !important;
+        }
+                [data-testid="stSidebar"] {
+            min-width: 315px !important;
+            max-width: 315px !important;
+        }
+        [data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+            padding: 1.2rem 1.25rem 2rem 1.25rem !important;
+        }
+        .sidebar-logo-3d {
+            padding: 14px 16px !important;
+            margin-bottom: 16px !important;
+        }
+        .aws-pod-3d {
+            padding: 14px 16px !important;
+            margin-bottom: 18px !important;
+            line-height: 1.55 !important;
+        }
+        .arch-card-3d {
+            padding: 10px 14px !important;
+            margin-bottom: 10px !important;
+            font-size: 0.88rem !important;
+        }
+
+        </style>
+
+        <div class="sidebar-logo-3d">
+            <svg class="shield-svg-3d" width="44" height="44" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
                 <defs>
                     <linearGradient id="shieldGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
                         <stop offset="0%" stop-color="#38BDF8"/>
-                        <stop offset="100%" stop-color="#6366F1"/>
+                        <stop offset="100%" stop-color="#818CF8"/>
                     </linearGradient>
                 </defs>
-                <path d="M32 4L10 14V30C10 45.5 19.4 58.6 32 62C44.6 58.6 54 45.5 54 30V14L32 4Z" fill="#0F172A" stroke="url(#shieldGrad)" stroke-width="4"/>
+                <path d="M32 4L10 14V30C10 45.5 19.4 58.6 32 62C44.6 58.6 54 45.5 54 30V14L32 4Z" fill="#090E1C" stroke="url(#shieldGrad)" stroke-width="4"/>
                 <path d="M20 34L27 25L34 38L44 22" stroke="#38BDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
                 <circle cx="44" cy="22" r="3.5" fill="#22C55E"/>
             </svg>
             <div>
-                <div style="font-size:1.35rem; font-weight:800; color:#F8FAFC; line-height:1.1;">DriftGuard AI</div>
-                <div style="font-size:0.75rem; color:#38BDF8; letter-spacing:0.04em;">WINTER ML SHIELD</div>
+                <div style="font-size:1.3rem; font-weight:800; color:#F8FAFC; line-height:1.1;">DriftGuard AI</div>
+                <div style="font-size:0.72rem; color:#38BDF8; letter-spacing:0.08em; font-weight:700;">3D WINTER ML SHIELD</div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.caption("Autonomous ML Data-Drift & Self-Healing")
-    st.divider()
 
     if aws_info["connected"]:
-        st.success("AWS Cloud Active")
-        st.caption(f"S3: {aws_info['bucket']}  •  DB: {aws_info['table']}")
+        st.markdown(
+            f"""
+            <div class="aws-pod-3d">
+                <div style="font-weight:800; color:#4ADE80; font-size:0.9rem;">🟢 AWS Cloud Active</div>
+                <div style="color:#CBD5E1; font-size:0.78rem; margin-top:4px;">
+                    🪣 S3: <strong>{aws_info['bucket']}</strong><br>
+                    🗄️ DB: <strong>{aws_info['table']}</strong>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     else:
-        st.warning("Run `moto_server -p 4566` to connect AWS")
+        st.warning("Standby Mode")
 
     st.markdown("### 1. Pipeline Data Source")
     data_mode = st.radio(
         "Select source:",
         ["❄️ Winter Holiday Surge (Demo)", "Upload Custom CSV Files"],
         index=0,
+        key="pipeline_source_radio",
     )
 
     baseline_df = None
@@ -138,7 +361,9 @@ with st.sidebar:
     dataset_label = "winter_holiday_batch.csv"
 
     if data_mode == "❄️ Winter Holiday Surge (Demo)":
-        if os.path.exists("sample_data/baseline_train.csv") and os.path.exists("sample_data/prod_corrupted.csv"):
+        if os.path.exists("sample_data/baseline_train.csv") and os.path.exists(
+            "sample_data/prod_corrupted.csv"
+        ):
             baseline_df = pd.read_csv("sample_data/baseline_train.csv")
             prod_df = pd.read_csv("sample_data/prod_corrupted.csv")
             st.caption("✅ Winter ETA Dataset Ready (1,000 rows)")
@@ -155,154 +380,58 @@ with st.sidebar:
             dataset_label = prod_file.name
 
     st.divider()
-    st.markdown("### 2. Architecture Stack")
+    st.markdown("### 2. 3D AWS Stack")
     st.markdown(
-        "- **Amazon S3** (Batch Storage)\n"
-        "- **AWS Lambda** (Event Trigger)\n"
-        "- **Amazon Bedrock** (Root Cause)\n"
-        "- **Amazon DynamoDB** (Audit Log)"
-    )
-    components.html(
         """
-    <!DOCTYPE html>
-    <html>
-    <head>
-    <style>
-      body { margin: 0; overflow: hidden; background: #050811; font-family: 'Segoe UI', sans-serif; }
-      #canvas-container {
-        position: relative;
-        width: 100%;
-        height: 250px;
-        border-radius: 16px;
-        border: 1px solid rgba(56, 189, 248, 0.35);
-        box-shadow: 0 0 35px rgba(56, 189, 248, 0.18), inset 0 0 40px rgba(99, 102, 241, 0.15);
-        overflow: hidden;
-        background: radial-gradient(circle at center, #0F172A 0%, #050811 100%);
-      }
-      .overlay {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        text-align: center;
-        z-index: 10;
-        pointer-events: none;
-        width: 90%;
-      }
-      .badge {
-        display: inline-block;
-        padding: 4px 14px;
-        border-radius: 999px;
-        background: rgba(56, 189, 248, 0.15);
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        color: #38BDF8;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        margin-bottom: 10px;
-      }
-      h1 {
-        margin: 0;
-        font-size: 34px;
-        font-weight: 900;
-        background: linear-gradient(90deg, #F8FAFC, #38BDF8, #818CF8);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        text-shadow: 0 4px 24px rgba(56, 189, 248, 0.3);
-      }
-      p {
-        margin: 8px auto 0 auto;
-        max-width: 680px;
-        color: #CBD5E1;
-        font-size: 14px;
-        line-height: 1.5;
-      }
-    </style>
-    <script src="https://cloudflare.com"></script>
-    </head>
-    <body>
-      <div id="canvas-container">
-        <div class="overlay">
-          <div class="badge">❄️ AWS WINTER HACKS • AUTONOMOUS 3D ML SHIELD</div>
-          <h1>DriftGuard AI — 3D Reliability Console</h1>
-          <p>
-            Interactive 3D telemetry, statistical drift detection, Amazon Bedrock diagnosis & 1-click self-healing for winter logistics pipelines.
-          </p>
-        </div>
-      </div>
-      <script>
-        const container = document.getElementById('canvas-container');
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
-        camera.position.z = 6;
-
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        renderer.setSize(container.clientWidth, container.clientHeight);
-        container.appendChild(renderer.domElement);
-
-        // 3D Holographic Core Icosahedron
-        const geo = new THREE.IcosahedronGeometry(2.1, 1);
-        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.35 });
-        const core = new THREE.Mesh(geo, mat);
-        scene.add(core);
-
-        // Outer 3D Ring
-        const ringGeo = new THREE.TorusGeometry(3.1, 0.03, 16, 100);
-        const ringMat = new THREE.MeshBasicMaterial({ color: 0x818cf8, transparent: true, opacity: 0.5 });
-        const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.rotation.x = 1.1;
-        scene.add(ring);
-
-        // 3D Winter Data Particles
-        const pGeo = new THREE.BufferGeometry();
-        const pCount = 260;
-        const pos = new Float32Array(pCount * 3);
-        for (let i = 0; i < pCount * 3; i++) {
-          pos[i] = (Math.random() - 0.5) * 14;
-        }
-        pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const pMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.06, transparent: true, opacity: 0.85 });
-        const particles = new THREE.Points(pGeo, pMat);
-        scene.add(particles);
-
-        let mouseX = 0, mouseY = 0;
-        document.addEventListener('mousemove', (e) => {
-          mouseX = (e.clientX / window.innerWidth - 0.5) * 1.5;
-          mouseY = (e.clientY / window.innerHeight - 0.5) * 1.5;
-        });
-
-        function animate() {
-          requestAnimationFrame(animate);
-          core.rotation.y += 0.006;
-          core.rotation.x += 0.003;
-          ring.rotation.z -= 0.008;
-          particles.rotation.y += 0.0015;
-          camera.position.x += (mouseX - camera.position.x) * 0.05;
-          camera.position.y += (-mouseY - camera.position.y) * 0.05;
-          camera.lookAt(scene.position);
-          renderer.render(scene, camera);
-        }
-        animate();
-
-        window.addEventListener('resize', () => {
-          camera.aspect = container.clientWidth / container.clientHeight;
-          camera.updateProjectionMatrix();
-          renderer.setSize(container.clientWidth, container.clientHeight);
-        });
-      </script>
-    </body>
-    </html>
-    """,
-        height=260,
+        <div class="arch-card-3d">🪣 <strong>Amazon S3</strong> • Batch Storage</div>
+        <div class="arch-card-3d">⚡ <strong>AWS Lambda</strong> • Event Trigger</div>
+        <div class="arch-card-3d">🧠 <strong>Amazon Bedrock</strong> • GenAI Root Cause</div>
+        <div class="arch-card-3d">🗄️ <strong>Amazon DynamoDB</strong> • Audit Vault</div>
+        """,
+        unsafe_allow_html=True,
     )
 
+st.markdown(
+    """
+    <div class="portal-3d">
+        <div>
+            <div style="display:inline-block; padding:3px 12px; border-radius:999px; background:rgba(56,189,248,0.18); border:1px solid #38BDF8; color:#38BDF8; font-size:0.75rem; font-weight:700; letter-spacing:0.1em; margin-bottom:8px;">
+                ❄️ AWS WINTER HACKS • AUTONOMOUS 3D ML SHIELD
+            </div>
+            <h1 style="margin:0; font-size:2rem; background:linear-gradient(90deg, #F8FAFC, #38BDF8, #A5B4FC); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">
+                DriftGuard AI — 3D Reliability Console
+            </h1>
+            <p style="margin:8px 0 0 0; color:#CBD5E1; font-size:0.95rem;">
+                Real-time 3D statistical drift topology, GenAI root-cause diagnosis, and 1-click self-healing for winter logistics pipelines.
+            </p>
+        </div>
+        <div class="scene-3d">
+            <div class="cube-3d">
+                <div class="face front">AWS S3</div>
+                <div class="face back">3D DRIFT</div>
+                <div class="face right">BEDROCK</div>
+                <div class="face left">LAMBDA</div>
+                <div class="face top">DYNAMO</div>
+                <div class="face bottom">HEAL AI</div>
+            </div>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 if baseline_df is not None and prod_df is not None:
-    if st.button("🚀 Run S3 Ingestion, Drift Scan & AI Diagnosis", type="primary", use_container_width=True):
-        with st.spinner("Ingesting batch to Amazon S3, running KS-Test drift engine & logging to DynamoDB..."):
-            s3_res = upload_csv_to_s3(prod_df.to_csv(
-                index=False).encode("utf-8"), dataset_label)
+    if st.button(
+        "🚀 Run S3 Ingestion, 3D Drift Scan & AI Diagnosis",
+        type="primary",
+        use_container_width=True,
+    ):
+        with st.spinner(
+            "Ingesting batch to Amazon S3, computing 3D drift manifold & logging to DynamoDB..."
+        ):
+            s3_res = upload_csv_to_s3(
+                prod_df.to_csv(index=False).encode("utf-8"), dataset_label
+            )
             report = analyze_drift(baseline_df, prod_df)
             ai_res = generate_bedrock_diagnosis(report)
             ddb_res = log_scan_to_dynamodb(dataset_label, report)
@@ -317,16 +446,33 @@ if baseline_df is not None and prod_df is not None:
     if "latest_report" in st.session_state:
         report = st.session_state.latest_report
         ai_res = st.session_state.latest_ai
-        s3_res = st.session_state.latest_s3
         ddb_res = st.session_state.latest_ddb
 
-        st.caption(
-            f"✅ Synced to Amazon S3 & DynamoDB  •  Scan ID: **{ddb_res['item']['scan_id']}**"
+        heal_state = (
+            "4. S3 Healed Synced ✅"
+            if st.session_state.healed_df is not None
+            else "4. Ready for Auto-Heal 🩹"
+        )
+        st.markdown(
+            f"""
+            <div class="pipeline-3d-bar">
+                <div class="pipe-node">1. Amazon S3 Ingested ✅</div>
+                <div style="color:#38BDF8; font-weight:800;">➔</div>
+                <div class="pipe-node">2. KS-Test & 3D Scan ✅</div>
+                <div style="color:#38BDF8; font-weight:800;">➔</div>
+                <div class="pipe-node">3. DynamoDB ({ddb_res['item']['scan_id']}) ✅</div>
+                <div style="color:#38BDF8; font-weight:800;">➔</div>
+                <div class="pipe-node">{heal_state}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
         score = report["health_score"]
-        score_color = "#22C55E" if score >= 80 else (
-            "#F59E0B" if score >= 50 else "#EF4444")
+        score_color = (
+            "#22C55E" if score >= 80 else (
+                "#F59E0B" if score >= 50 else "#EF4444")
+        )
 
         c1, c2, c3, c4 = st.columns(4)
         with c1:
@@ -366,8 +512,10 @@ if baseline_df is not None and prod_df is not None:
                 unsafe_allow_html=True,
             )
 
-            st.markdown("### 🩹 Autonomous Self-Healing")
-            if st.button("✨ Auto-Heal Corrupted Batch & Sync to S3", use_container_width=True):
+            st.markdown("### 🩹 Autonomous 3D Self-Healing")
+            if st.button(
+                "✨ Auto-Heal Corrupted Batch & Sync to S3", use_container_width=True
+            ):
                 healed_df, actions = heal_dataset(baseline_df, prod_df)
                 healed_s3 = upload_csv_to_s3(
                     healed_df.to_csv(index=False).encode("utf-8"),
@@ -380,36 +528,99 @@ if baseline_df is not None and prod_df is not None:
 
             if st.session_state.healed_df is not None:
                 post_heal_report = analyze_drift(
-                    baseline_df, st.session_state.healed_df)
-                st.success(
-                    f"Repaired! Health Score: {report['health_score']}/100 → {post_heal_report['health_score']}/100 ({post_heal_report['status']}) • Saved to S3"
+                    baseline_df, st.session_state.healed_df
+                )
+                st.markdown(
+                    f"""
+                    <div class="heal-3d-card">
+                        <div style="font-weight:800; color:#4ADE80; font-size:1rem;">✅ Autonomous Self-Healing Complete • Synced to Amazon S3</div>
+                        <div style="color:#E2E8F0; margin-top:4px; font-size:0.92rem;">
+                            Health Score: <strong>{report['health_score']}/100</strong> ➔ <strong style="color:#38BDF8;">{post_heal_report['health_score']}/100 ({post_heal_report['status']})</strong>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
                 for act in st.session_state.heal_actions:
                     st.markdown(f"- {act}")
 
-                csv_buffer = st.session_state.healed_df.to_csv(
-                    index=False).encode("utf-8")
-                st.download_button(label="⬇️ Download Repaired Production CSV",
-                                   data=csv_buffer,
-                                   file_name=f"healed_{dataset_label}",
-                                   mime="text/csv",
-                                   use_container_width=True,
-                                   )
+                csv_buffer = st.session_state.healed_df.to_csv(index=False).encode(
+                    "utf-8"
+                )
+                st.download_button(
+                    label="⬇️ Download Repaired Production CSV",
+                    data=csv_buffer,
+                    file_name=f"healed_{dataset_label}",
+                    mime="text/csv",
+                    use_container_width=True,
+                )
 
         with right_col:
             st.subheader("📊 Feature-Level Drift Breakdown")
+            st.caption(
+                "👆 Click any feature row below (or use the selector) to inspect live telemetry & charts."
+            )
             feat_df = pd.DataFrame(report["features"])
-            st.dataframe(
-                feat_df[["feature", "type", "drifted", "drift_score",
-                         "base_summary", "prod_summary", "reason"]],
+            display_df = feat_df[
+                [
+                    "feature",
+                    "type",
+                    "drifted",
+                    "drift_score",
+                    "base_summary",
+                    "prod_summary",
+                    "reason",
+                ]
+            ].copy()
+            display_df.columns = [
+                "Feature",
+                "Type",
+                "Drifted",
+                "Drift Score",
+                "Baseline",
+                "Production",
+                "Diagnosis",
+            ]
+
+            table_event = st.dataframe(
+                display_df,
                 use_container_width=True,
                 hide_index=True,
+                on_select="rerun",
+                selection_mode="single-row",
             )
 
-            st.subheader("🔍 Distribution Inspector (Baseline vs. Production)")
+            feature_names = [f["feature"] for f in report["features"]]
+            selected_idx = 0
+            if table_event and table_event.selection and table_event.selection.rows:
+                selected_idx = table_event.selection.rows[0]
+
             selected_feat = st.selectbox(
-                "Select feature to inspect:",
-                [f["feature"] for f in report["features"]],
+                "🔍 Active Feature Inspector:",
+                feature_names,
+                index=selected_idx,
+            )
+
+            active_meta = next(
+                f for f in report["features"] if f["feature"] == selected_feat
+            )
+            badge_color = "#EF4444" if active_meta["drifted"] else "#22C55E"
+            badge_text = "DRIFT DETECTED" if active_meta["drifted"] else "HEALTHY"
+            st.markdown(
+                f"""
+                <div style="background:#0F172A; border:1px solid {badge_color}; border-left:4px solid {badge_color}; border-radius:10px; padding:10px 14px; margin-bottom:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <strong style="color:#F8FAFC; font-size:0.95rem;">{selected_feat} ({active_meta['type']})</strong>
+                        <span style="color:{badge_color}; font-weight:800; font-size:0.8rem;">{badge_text} • Score: {active_meta['drift_score']}</span>
+                    </div>
+                    <div style="color:#94A3B8; font-size:0.83rem; margin-top:4px;">
+                        Baseline: <strong style="color:#22C55E;">{active_meta['base_summary']}</strong> &nbsp;|&nbsp;
+                        Production: <strong style="color:#EF4444;">{active_meta['prod_summary']}</strong> &nbsp;|&nbsp;
+                        {active_meta['reason']}
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
 
             if pd.api.types.is_numeric_dtype(baseline_df[selected_feat]):
@@ -444,27 +655,39 @@ if baseline_df is not None and prod_df is not None:
                     template="plotly_dark",
                     paper_bgcolor="#070B14",
                     plot_bgcolor="#111827",
-                    height=310,
+                    height=290,
                     xaxis_type="log",
                     xaxis_title=f"{selected_feat} (Log Scale for Clear Comparison)",
-                    margin=dict(l=20, r=20, t=20, b=30),
+                    margin=dict(l=20, r=20, t=15, b=25),
                 )
                 st.plotly_chart(fig, use_container_width=True)
             else:
-                b_counts = baseline_df[selected_feat].fillna(
-                    "MISSING").value_counts(normalize=True).reset_index()
+                b_counts = (
+                    baseline_df[selected_feat]
+                    .fillna("MISSING")
+                    .value_counts(normalize=True)
+                    .reset_index()
+                )
                 b_counts.columns = [selected_feat, "Proportion"]
                 b_counts["Dataset"] = "Baseline"
 
-                p_counts = prod_df[selected_feat].fillna(
-                    "MISSING").value_counts(normalize=True).reset_index()
+                p_counts = (
+                    prod_df[selected_feat]
+                    .fillna("MISSING")
+                    .value_counts(normalize=True)
+                    .reset_index()
+                )
                 p_counts.columns = [selected_feat, "Proportion"]
                 p_counts["Dataset"] = "Production"
 
                 frames = [b_counts, p_counts]
                 if st.session_state.healed_df is not None:
-                    h_counts = st.session_state.healed_df[selected_feat].fillna(
-                        "MISSING").value_counts(normalize=True).reset_index()
+                    h_counts = (
+                        st.session_state.healed_df[selected_feat]
+                        .fillna("MISSING")
+                        .value_counts(normalize=True)
+                        .reset_index()
+                    )
                     h_counts.columns = [selected_feat, "Proportion"]
                     h_counts["Dataset"] = "Self-Healed"
                     frames.append(h_counts)
@@ -477,14 +700,17 @@ if baseline_df is not None and prod_df is not None:
                     color="Dataset",
                     barmode="group",
                     color_discrete_map={
-                        "Baseline": "#22C55E", "Production": "#EF4444", "Self-Healed": "#38BDF8"},
+                        "Baseline": "#22C55E",
+                        "Production": "#EF4444",
+                        "Self-Healed": "#38BDF8",
+                    },
                     template="plotly_dark",
                 )
                 fig.update_layout(
                     paper_bgcolor="#070B14",
                     plot_bgcolor="#111827",
-                    height=310,
-                    margin=dict(l=20, r=20, t=20, b=30),
+                    height=290,
+                    margin=dict(l=20, r=20, t=15, b=25),
                 )
                 st.plotly_chart(fig, use_container_width=True)
 
@@ -495,8 +721,11 @@ if baseline_df is not None and prod_df is not None:
         )
 
         num_cols = [
-            c for c in baseline_df.columns
-            if c in prod_df.columns and not c.lower().endswith("_id") and pd.api.types.is_numeric_dtype(baseline_df[c])
+            c
+            for c in baseline_df.columns
+            if c in prod_df.columns
+            and not c.lower().endswith("_id")
+            and pd.api.types.is_numeric_dtype(baseline_df[c])
         ]
         if len(num_cols) >= 3:
             x_col, y_col, z_col = num_cols[0], num_cols[1], num_cols[2]
@@ -521,13 +750,16 @@ if baseline_df is not None and prod_df is not None:
                     z=p_sample[z_col],
                     mode="markers",
                     name="Production (Drifted)",
-                    marker=dict(size=5.5, color="#EF4444",
-                                symbol="diamond", opacity=0.85),
+                    marker=dict(
+                        size=5.5, color="#EF4444", symbol="diamond", opacity=0.85
+                    ),
                 )
             )
             if st.session_state.healed_df is not None:
-                h_sample = st.session_state.healed_df[[
-                    x_col, y_col, z_col]].dropna().head(120)
+                h_sample = (
+                    st.session_state.healed_df[[
+                        x_col, y_col, z_col]].dropna().head(120)
+                )
                 fig3d.add_trace(
                     go.Scatter3d(
                         x=h_sample[x_col],
@@ -544,32 +776,192 @@ if baseline_df is not None and prod_df is not None:
                 height=440,
                 margin=dict(l=0, r=0, t=10, b=0),
                 scene=dict(
-                    xaxis=dict(title=x_col, type="log",
-                               backgroundcolor="#0F172A", gridcolor="#1E293B"),
-                    yaxis=dict(title=y_col, backgroundcolor="#0F172A",
-                               gridcolor="#1E293B"),
-                    zaxis=dict(title=z_col, backgroundcolor="#0F172A",
-                               gridcolor="#1E293B"),
+                    xaxis=dict(
+                        title=x_col,
+                        type="log",
+                        backgroundcolor="#0F172A",
+                        gridcolor="#1E293B",
+                    ),
+                    yaxis=dict(
+                        title=y_col, backgroundcolor="#0F172A", gridcolor="#1E293B"
+                    ),
+                    zaxis=dict(
+                        title=z_col, backgroundcolor="#0F172A", gridcolor="#1E293B"
+                    ),
                 ),
             )
             st.plotly_chart(fig3d, use_container_width=True)
+            st.markdown("---")
+        st.subheader("🛸 3D AWS Cloud Storage & Audit Vaults")
+        st.markdown(
+            """
+            <style>
+            .vault-3d {
+                background: linear-gradient(145deg, #0B1120 0%, #111827 100%);
+                border: 1px solid #1E3A5F;
+                border-bottom: 4px solid #38BDF8;
+                border-radius: 14px;
+                padding: 16px 20px;
+                box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(56, 189, 248, 0.25);
+                margin-bottom: 14px;
+            }
+            .s3-node-3d {
+                background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+                border: 1px solid #38BDF8;
+                border-left: 4px solid #22C55E;
+                border-radius: 10px;
+                padding: 10px 14px;
+                margin-bottom: 8px;
+                box-shadow: 0 6px 16px rgba(56, 189, 248, 0.15);
+                transition: transform 0.2s ease;
+            }
+            .s3-node-3d:hover {
+                transform: perspective(700px) rotateX(4deg) translateY(-2px);
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
 
-        st.markdown("---")
         tab1, tab2 = st.tabs(
-            ["🗄️ Live Amazon DynamoDB Audit Table", "🪣 Live Amazon S3 Bucket Objects"])
+            ["🗄️ 3D Amazon DynamoDB Audit Vault", "🪣 3D Amazon S3 Bucket Vault"]
+        )
         with tab1:
             ddb_rows = fetch_dynamodb_history()
             if ddb_rows:
-                st.dataframe(pd.DataFrame(ddb_rows),
-                             use_container_width=True, hide_index=True)
+                ddb_df = pd.DataFrame(ddb_rows)
+                ddb_df["Run #"] = range(len(ddb_df), 0, -1)
+                fig_ddb3d = go.Figure(
+                    data=[
+                        go.Scatter3d(
+                            x=ddb_df["Run #"],
+                            y=ddb_df["health_score"],
+                            z=ddb_df["drifted_count"],
+                            mode="markers+lines",
+                            text=ddb_df["scan_id"],
+                            marker=dict(
+                                size=8,
+                                color=ddb_df["health_score"],
+                                colorscale="RdYlGn",
+                                cmin=0,
+                                cmax=100,
+                                opacity=0.9,
+                            ),
+                            line=dict(color="#38BDF8", width=3),
+                        )
+                    ]
+                )
+                fig_ddb3d.update_layout(
+                    template="plotly_dark",
+                    paper_bgcolor="#070B14",
+                    height=300,
+                    margin=dict(l=0, r=0, t=10, b=0),
+                    scene=dict(
+                        xaxis=dict(
+                            title="Scan Run",
+                            backgroundcolor="#0F172A",
+                            gridcolor="#1E293B",
+                        ),
+                        yaxis=dict(
+                            title="Health Score",
+                            range=[0, 100],
+                            backgroundcolor="#0F172A",
+                            gridcolor="#1E293B",
+                        ),
+                        zaxis=dict(
+                            title="Drifted Features",
+                            backgroundcolor="#0F172A",
+                            gridcolor="#1E293B",
+                        ),
+                    ),
+                )
+                st.plotly_chart(fig_ddb3d, use_container_width=True)
+                st.markdown('<div class="vault-3d">', unsafe_allow_html=True)
+                st.dataframe(
+                    ddb_df.drop(columns=["Run #"]),
+                    use_container_width=True,
+                    hide_index=True,
+                )
+                st.markdown("</div>", unsafe_allow_html=True)
             else:
                 st.caption("No scans recorded in DynamoDB yet.")
         with tab2:
             s3_rows = list_s3_objects()
             if s3_rows:
-                st.dataframe(pd.DataFrame(s3_rows),
-                             use_container_width=True, hide_index=True)
+                s3_df = pd.DataFrame(s3_rows)
+                s3_df["Object #"] = range(len(s3_df), 0, -1)
+                s3_df["Stage"] = s3_df["S3 Object Key"].apply(
+                    lambda k: "Healed Batch" if k.startswith(
+                        "healed-") else "Raw Batch"
+                )
+                s3_df["Stage Code"] = s3_df["Stage"].map(
+                    {"Raw Batch": 1, "Healed Batch": 2}
+                )
+
+                fig_s3_3d = go.Figure(
+                    data=[
+                        go.Scatter3d(
+                            x=s3_df["Object #"],
+                            y=s3_df["Size (KB)"],
+                            z=s3_df["Stage Code"],
+                            mode="markers+lines",
+                            text=s3_df["S3 Object Key"],
+                            marker=dict(
+                                size=9,
+                                color=s3_df["Stage Code"],
+                                colorscale=[[0, "#F59E0B"], [1, "#38BDF8"]],
+                                symbol="diamond",
+                                opacity=0.95,
+                            ),
+                            line=dict(color="#38BDF8", width=3),
+                        )
+                    ]
+                )
+                fig_s3_3d.update_layout(
+                    template="plotly_dark",
+                    paper_bgcolor="#070B14",
+                    height=290,
+                    margin=dict(l=0, r=0, t=10, b=0),
+                    scene=dict(
+                        xaxis=dict(
+                            title="Upload #",
+                            backgroundcolor="#0F172A",
+                            gridcolor="#1E293B",
+                        ),
+                        yaxis=dict(
+                            title="Size (KB)",
+                            backgroundcolor="#0F172A",
+                            gridcolor="#1E293B",
+                        ),
+                        zaxis=dict(
+                            title="Pipeline Stage",
+                            tickvals=[1, 2],
+                            ticktext=["Raw S3", "Healed S3"],
+                            backgroundcolor="#0F172A",
+                            gridcolor="#1E293B",
+                        ),
+                    ),
+                )
+                st.plotly_chart(fig_s3_3d, use_container_width=True)
+
+                for obj in s3_rows:
+                    st.markdown(
+                        f"""
+                        <div class="s3-node-3d">
+                            <strong style="color:#38BDF8;">📦 {obj['S3 Object Key']}</strong>
+                            <span style="float:right; color:#94A3B8; font-size:0.82rem;">{obj['Size (KB)']} KB • {obj['Last Modified']}</span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                st.markdown('<div class="vault-3d">', unsafe_allow_html=True)
+                st.dataframe(
+                    pd.DataFrame(s3_rows), use_container_width=True, hide_index=True
+                )
+                st.markdown("</div>", unsafe_allow_html=True)
             else:
                 st.caption("No objects uploaded to S3 yet.")
 else:
-    st.info("👈 Select **Winter Holiday Surge** or upload your CSV files in the sidebar to begin.")
+    st.info(
+        "👈 Select **Winter Holiday Surge** or upload your CSV files in the sidebar to begin."
+    )
