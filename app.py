@@ -1,12 +1,15 @@
 import os
+import re
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
 from core.aws_client import (
-    check_aws_connection,
+    bootstrap_aws_resources,
+    fetch_dynamodb_history,
     generate_bedrock_diagnosis,
+    list_s3_objects,
     log_scan_to_dynamodb,
     upload_csv_to_s3,
 )
@@ -14,8 +17,8 @@ from core.drift_engine import analyze_drift
 from core.self_healer import heal_dataset
 
 st.set_page_config(
-    page_title="DriftGuard AI | Autonomous ML Data-Drift & Self-Healing",
-    page_icon="🛡️",
+    page_title="DriftGuard AI | Winter ML Reliability & Self-Healing",
+    page_icon="❄️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -23,75 +26,121 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
     .stApp {
-        background-color: #0B0F19;
-        color: #E2E8F0;
+        background-color: #070B14;
+        color: #F1F5F9;
+    }
+    .hero-banner {
+        background: linear-gradient(90deg, #0F172A 0%, #1E293B 50%, #0F172A 100%);
+        border: 1px solid #334155;
+        border-radius: 14px;
+        padding: 20px 24px;
+        margin-bottom: 18px;
     }
     .metric-card {
-        background: linear-gradient(135deg, #131B2E 0%, #1A243D 100%);
-        border: 1px solid #2A3958;
+        background: linear-gradient(145deg, #111827 0%, #1E293B 100%);
+        border: 1px solid #334155;
         border-radius: 12px;
         padding: 18px;
         text-align: center;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
     .metric-title {
-        font-size: 0.85rem;
+        font-size: 0.8rem;
         color: #94A3B8;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.08em;
     }
     .metric-value {
-        font-size: 2rem;
-        font-weight: 700;
-        margin-top: 4px;
+        font-size: 2.1rem;
+        font-weight: 800;
+        margin-top: 6px;
     }
     .ai-box {
-        background-color: #111827;
+        background: linear-gradient(145deg, #0F172A 0%, #172033 100%);
+        border: 1px solid #1E3A5F;
         border-left: 4px solid #38BDF8;
-        border-radius: 8px;
-        padding: 16px 20px;
-        margin-top: 10px;
+        border-radius: 10px;
+        padding: 18px 20px;
+        line-height: 1.65;
+        font-size: 0.95rem;
+    }
+    .ai-box code {
+        background-color: #1E293B;
+        color: #38BDF8;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-weight: 600;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-if "scan_history" not in st.session_state:
-    st.session_state.scan_history = []
+
+def format_ai_html(text: str) -> str:
+    html = re.sub(r"\*\*(.*?)\*\*", r"<strong>\1</strong>", text)
+    html = re.sub(r"`(.*?)`", r"<code>\1</code>", html)
+    return html.replace("\n\n", "<br><br>").replace("\n", "<br>")
+
+
 if "healed_df" not in st.session_state:
     st.session_state.healed_df = None
 if "heal_actions" not in st.session_state:
     st.session_state.heal_actions = []
 
+aws_info = bootstrap_aws_resources()
+
 with st.sidebar:
-    st.markdown("## 🛡️ DriftGuard AI")
-    st.caption("Autonomous ML Data-Drift & Self-Healing Platform")
+    st.markdown(
+        """
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:4px;">
+            <svg width="42" height="42" viewBox="0 0 64 64" fill="none" xmlns="http://w3.org">
+                <defs>
+                    <linearGradient id="shieldGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#38BDF8"/>
+                        <stop offset="100%" stop-color="#6366F1"/>
+                    </linearGradient>
+                </defs>
+                <path d="M32 4L10 14V30C10 45.5 19.4 58.6 32 62C44.6 58.6 54 45.5 54 30V14L32 4Z" fill="#0F172A" stroke="url(#shieldGrad)" stroke-width="4"/>
+                <path d="M20 34L27 25L34 38L44 22" stroke="#38BDF8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="44" cy="22" r="3.5" fill="#22C55E"/>
+            </svg>
+            <div>
+                <div style="font-size:1.35rem; font-weight:800; color:#F8FAFC; line-height:1.1;">DriftGuard AI</div>
+                <div style="font-size:0.75rem; color:#38BDF8; letter-spacing:0.04em;">WINTER ML SHIELD</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.caption("Autonomous ML Data-Drift & Self-Healing")
     st.divider()
 
-    aws_status = check_aws_connection()
-    if aws_status["connected"]:
-        st.success(f"AWS Connected ({aws_status['region']})")
+    if aws_info["connected"]:
+        st.success("AWS Cloud Active")
+        st.caption(f"S3: {aws_info['bucket']}  •  DB: {aws_info['table']}")
     else:
-        st.warning("AWS Cloud: Standby Mode (Ready for Keys)")
+        st.warning("Run `moto_server -p 4566` to connect AWS")
 
-    st.markdown("### 1. Data Ingestion Mode")
+    st.markdown("### 1. Pipeline Data Source")
     data_mode = st.radio(
-        "Choose input source:",
-        ["1-Click Demo Datasets (Sample Bug)", "Upload Custom CSV Files"],
+        "Select source:",
+        ["❄️ Winter Holiday Surge (Demo)", "Upload Custom CSV Files"],
         index=0,
     )
 
     baseline_df = None
     prod_df = None
-    dataset_label = "prod_corrupted.csv"
+    dataset_label = "winter_holiday_batch.csv"
 
-    if data_mode == "1-Click Demo Datasets (Sample Bug)":
+    if data_mode == "❄️ Winter Holiday Surge (Demo)":
         if os.path.exists("sample_data/baseline_train.csv") and os.path.exists("sample_data/prod_corrupted.csv"):
             baseline_df = pd.read_csv("sample_data/baseline_train.csv")
             prod_df = pd.read_csv("sample_data/prod_corrupted.csv")
-            st.info(
-                "Loaded `baseline_train.csv` vs `prod_corrupted.csv` (1,000 rows)")
+            st.caption("✅ Winter ETA Dataset Ready (1,000 rows)")
         else:
             st.error("Run `python generate_samples.py` first!")
     else:
@@ -105,16 +154,29 @@ with st.sidebar:
             dataset_label = prod_file.name
 
     st.divider()
-    st.markdown("**AWS Serverless Architecture**")
-    st.caption(
-        "• Storage: Amazon S3\n• Compute: AWS Lambda\n• GenAI: Amazon Bedrock\n• Logs: Amazon DynamoDB")
+    st.markdown("### 2. Architecture Stack")
+    st.markdown(
+        "- **Amazon S3** (Batch Storage)\n"
+        "- **AWS Lambda** (Event Trigger)\n"
+        "- **Amazon Bedrock** (Root Cause)\n"
+        "- **Amazon DynamoDB** (Audit Log)"
+    )
 
-st.markdown("# 🛡️ DriftGuard AI — Production Data Reliability Console")
-st.markdown("Detect silent ML data drift, diagnose upstream root causes with **Amazon Bedrock**, and self-heal corrupted batches in one click.")
+st.markdown(
+    """
+    <div class="hero-banner">
+        <h1 style="margin:0; font-size:1.9rem;">❄️ DriftGuard AI — Winter ML Reliability Console</h1>
+        <p style="margin:6px 0 0 0; color:#94A3B8;">
+            Real-time statistical drift detection, GenAI root-cause diagnosis, and 1-click autonomous self-healing for winter logistics & ML pipelines.
+        </p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 if baseline_df is not None and prod_df is not None:
-    if st.button("🚀 Run Drift Scan & AI Diagnosis", type="primary", use_container_width=True):
-        with st.spinner("Uploading batch to S3, running KS-Test drift engine & querying Amazon Bedrock..."):
+    if st.button("🚀 Run S3 Ingestion, Drift Scan & AI Diagnosis", type="primary", use_container_width=True):
+        with st.spinner("Ingesting batch to Amazon S3, running KS-Test drift engine & logging to DynamoDB..."):
             s3_res = upload_csv_to_s3(prod_df.to_csv(
                 index=False).encode("utf-8"), dataset_label)
             report = analyze_drift(baseline_df, prod_df)
@@ -127,7 +189,6 @@ if baseline_df is not None and prod_df is not None:
             st.session_state.latest_ddb = ddb_res
             st.session_state.healed_df = None
             st.session_state.heal_actions = []
-            st.session_state.scan_history.insert(0, ddb_res["item"])
 
     if "latest_report" in st.session_state:
         report = st.session_state.latest_report
@@ -136,7 +197,7 @@ if baseline_df is not None and prod_df is not None:
         ddb_res = st.session_state.latest_ddb
 
         st.caption(
-            f"**Pipeline Trace:** Storage = `{s3_res['status']}` (`{s3_res['uri']}`)  |  Database = `{ddb_res['status']}` (`{ddb_res['item']['scan_id']}`)"
+            f"✅ Synced to Amazon S3 & DynamoDB  •  Scan ID: **{ddb_res['item']['scan_id']}**"
         )
 
         score = report["health_score"]
@@ -153,7 +214,7 @@ if baseline_df is not None and prod_df is not None:
         with c2:
             st.markdown(
                 f'<div class="metric-card"><div class="metric-title">Pipeline Status</div>'
-                f'<div class="metric-value" style="color:{score_color}; font-size:1.5rem; padding-top:6px;">{report["status"]}</div></div>',
+                f'<div class="metric-value" style="color:{score_color}; font-size:1.45rem; padding-top:8px;">{report["status"]}</div></div>',
                 unsafe_allow_html=True,
             )
         with c3:
@@ -171,40 +232,45 @@ if baseline_df is not None and prod_df is not None:
 
         st.markdown("---")
 
-        left_col, right_col = st.columns([1.1, 1.2])
+        left_col, right_col = st.columns([1.05, 1.25])
 
         with left_col:
             st.subheader("🧠 GenAI Root-Cause Diagnosis")
-            st.caption(f"Powered by **{ai_res['source']}**")
+            st.caption(f"Engine: **{ai_res['source']}**")
             st.markdown(
-                f'<div class="ai-box">{ai_res["diagnosis"]}</div>', unsafe_allow_html=True)
+                f'<div class="ai-box">{format_ai_html(ai_res["diagnosis"])}</div>',
+                unsafe_allow_html=True,
+            )
 
             st.markdown("### 🩹 Autonomous Self-Healing")
-            if st.button("✨ Auto-Heal Corrupted Batch Now", use_container_width=True):
+            if st.button("✨ Auto-Heal Corrupted Batch & Sync to S3", use_container_width=True):
                 healed_df, actions = heal_dataset(baseline_df, prod_df)
+                healed_s3 = upload_csv_to_s3(
+                    healed_df.to_csv(index=False).encode("utf-8"),
+                    f"healed_{dataset_label}",
+                    folder="healed-batches",
+                )
                 st.session_state.healed_df = healed_df
                 st.session_state.heal_actions = actions
+                st.session_state.healed_s3_uri = healed_s3["uri"]
 
             if st.session_state.healed_df is not None:
-                st.success("Dataset Repaired Successfully!")
+                post_heal_report = analyze_drift(
+                    baseline_df, st.session_state.healed_df)
+                st.success(
+                    f"Repaired! Health Score: {report['health_score']}/100 → {post_heal_report['health_score']}/100 ({post_heal_report['status']}) • Saved to S3"
+                )
                 for act in st.session_state.heal_actions:
                     st.markdown(f"- {act}")
 
-                post_heal_report = analyze_drift(
-                    baseline_df, st.session_state.healed_df)
-                st.info(
-                    f"**Post-Heal Health Score:** `{report['health_score']}/100` → **`{post_heal_report['health_score']}/100 ({post_heal_report['status']})`**"
-                )
-
                 csv_buffer = st.session_state.healed_df.to_csv(
                     index=False).encode("utf-8")
-                st.download_button(
-                    label="⬇️ Download Repaired Production CSV",
-                    data=csv_buffer,
-                    file_name=f"healed_{dataset_label}",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
+                st.download_button(label="⬇️ Download Repaired Production CSV",
+                                   data=csv_buffer,
+                                   file_name=f"healed_{dataset_label}",
+                                   mime="text/csv",
+                                   use_container_width=True,
+                                   )
 
         with right_col:
             st.subheader("📊 Feature-Level Drift Breakdown")
@@ -217,34 +283,47 @@ if baseline_df is not None and prod_df is not None:
             )
 
             st.subheader("🔍 Distribution Inspector (Baseline vs. Production)")
-            selected_feat = st.selectbox("Select feature to inspect:", [
-                                         f["feature"] for f in report["features"]])
+            selected_feat = st.selectbox(
+                "Select feature to inspect:",
+                [f["feature"] for f in report["features"]],
+            )
 
             if pd.api.types.is_numeric_dtype(baseline_df[selected_feat]):
                 fig = go.Figure()
                 fig.add_trace(
-                    go.Histogram(
+                    go.Box(
                         x=baseline_df[selected_feat].dropna(),
                         name="Baseline (Train)",
                         marker_color="#22C55E",
-                        opacity=0.65,
+                        boxmean=True,
                     )
                 )
                 fig.add_trace(
-                    go.Histogram(
+                    go.Box(
                         x=prod_df[selected_feat].dropna(),
                         name="Production Batch",
                         marker_color="#EF4444",
-                        opacity=0.65,
+                        boxmean=True,
                     )
                 )
+                if st.session_state.healed_df is not None:
+                    fig.add_trace(
+                        go.Box(
+                            x=st.session_state.healed_df[selected_feat].dropna(
+                            ),
+                            name="Self-Healed Batch",
+                            marker_color="#38BDF8",
+                            boxmean=True,
+                        )
+                    )
                 fig.update_layout(
-                    barmode="overlay",
                     template="plotly_dark",
-                    paper_bgcolor="#0B0F19",
-                    plot_bgcolor="#131B2E",
-                    height=320,
-                    margin=dict(l=20, r=20, t=30, b=20),
+                    paper_bgcolor="#070B14",
+                    plot_bgcolor="#111827",
+                    height=310,
+                    xaxis_type="log",
+                    xaxis_title=f"{selected_feat} (Log Scale for Clear Comparison)",
+                    margin=dict(l=20, r=20, t=20, b=30),
                 )
                 st.plotly_chart(fig, use_container_width=True)
             else:
@@ -258,7 +337,15 @@ if baseline_df is not None and prod_df is not None:
                 p_counts.columns = [selected_feat, "Proportion"]
                 p_counts["Dataset"] = "Production"
 
-                comb = pd.concat([b_counts, p_counts])
+                frames = [b_counts, p_counts]
+                if st.session_state.healed_df is not None:
+                    h_counts = st.session_state.healed_df[selected_feat].fillna(
+                        "MISSING").value_counts(normalize=True).reset_index()
+                    h_counts.columns = [selected_feat, "Proportion"]
+                    h_counts["Dataset"] = "Self-Healed"
+                    frames.append(h_counts)
+
+                comb = pd.concat(frames)
                 fig = px.bar(
                     comb,
                     x=selected_feat,
@@ -266,21 +353,99 @@ if baseline_df is not None and prod_df is not None:
                     color="Dataset",
                     barmode="group",
                     color_discrete_map={
-                        "Baseline": "#22C55E", "Production": "#EF4444"},
+                        "Baseline": "#22C55E", "Production": "#EF4444", "Self-Healed": "#38BDF8"},
                     template="plotly_dark",
                 )
                 fig.update_layout(
-                    paper_bgcolor="#0B0F19",
-                    plot_bgcolor="#131B2E",
-                    height=320,
-                    margin=dict(l=20, r=20, t=30, b=20),
+                    paper_bgcolor="#070B14",
+                    plot_bgcolor="#111827",
+                    height=310,
+                    margin=dict(l=20, r=20, t=20, b=30),
                 )
                 st.plotly_chart(fig, use_container_width=True)
 
-        if st.session_state.scan_history:
-            st.markdown("---")
-            st.subheader("🗄️ Audit History (Amazon DynamoDB Log)")
-            st.dataframe(pd.DataFrame(st.session_state.scan_history),
-                         use_container_width=True, hide_index=True)
+        st.markdown("---")
+        st.subheader("🧊 3D Feature-Space Drift & Self-Healing Topology")
+        st.caption(
+            "Rotate and zoom the 3D manifold to inspect how corrupted production points (Red) diverge from Baseline (Green) and snap back after Auto-Heal (Cyan)."
+        )
+
+        num_cols = [
+            c for c in baseline_df.columns
+            if c in prod_df.columns and not c.lower().endswith("_id") and pd.api.types.is_numeric_dtype(baseline_df[c])
+        ]
+        if len(num_cols) >= 3:
+            x_col, y_col, z_col = num_cols[0], num_cols[1], num_cols[2]
+            b_sample = baseline_df[[x_col, y_col, z_col]].dropna().head(120)
+            p_sample = prod_df[[x_col, y_col, z_col]].dropna().head(120)
+
+            fig3d = go.Figure()
+            fig3d.add_trace(
+                go.Scatter3d(
+                    x=b_sample[x_col],
+                    y=b_sample[y_col],
+                    z=b_sample[z_col],
+                    mode="markers",
+                    name="Baseline (Healthy)",
+                    marker=dict(size=4.5, color="#22C55E", opacity=0.8),
+                )
+            )
+            fig3d.add_trace(
+                go.Scatter3d(
+                    x=p_sample[x_col],
+                    y=p_sample[y_col],
+                    z=p_sample[z_col],
+                    mode="markers",
+                    name="Production (Drifted)",
+                    marker=dict(size=5.5, color="#EF4444",
+                                symbol="diamond", opacity=0.85),
+                )
+            )
+            if st.session_state.healed_df is not None:
+                h_sample = st.session_state.healed_df[[
+                    x_col, y_col, z_col]].dropna().head(120)
+                fig3d.add_trace(
+                    go.Scatter3d(
+                        x=h_sample[x_col],
+                        y=h_sample[y_col],
+                        z=h_sample[z_col],
+                        mode="markers",
+                        name="Self-Healed Batch",
+                        marker=dict(size=5, color="#38BDF8", opacity=0.85),
+                    )
+                )
+            fig3d.update_layout(
+                template="plotly_dark",
+                paper_bgcolor="#070B14",
+                height=440,
+                margin=dict(l=0, r=0, t=10, b=0),
+                scene=dict(
+                    xaxis=dict(title=x_col, type="log",
+                               backgroundcolor="#0F172A", gridcolor="#1E293B"),
+                    yaxis=dict(title=y_col, backgroundcolor="#0F172A",
+                               gridcolor="#1E293B"),
+                    zaxis=dict(title=z_col, backgroundcolor="#0F172A",
+                               gridcolor="#1E293B"),
+                ),
+            )
+            st.plotly_chart(fig3d, use_container_width=True)
+
+        st.markdown("---")
+        tab1, tab2 = st.tabs(
+            ["🗄️ Live Amazon DynamoDB Audit Table", "🪣 Live Amazon S3 Bucket Objects"])
+        with tab1:
+            ddb_rows = fetch_dynamodb_history()
+            if ddb_rows:
+                st.dataframe(pd.DataFrame(ddb_rows),
+                             use_container_width=True, hide_index=True)
+            else:
+                st.caption("No scans recorded in DynamoDB yet.")
+        with tab2:
+            s3_rows = list_s3_objects()
+            if s3_rows:
+                st.dataframe(pd.DataFrame(s3_rows),
+                             use_container_width=True, hide_index=True)
+            else:
+                st.caption("No objects uploaded to S3 yet.")
 else:
-    st.info("👈 Select **1-Click Demo Datasets** or upload your CSV files in the sidebar to begin.")
+    st.info("👈 Select **Winter Holiday Surge** or upload your CSV files in the sidebar to begin.")
